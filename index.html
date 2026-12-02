@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sizilien 16.–27.05.2027 – Reiseplan</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #222; }
+  #app { display: flex; height: 100%; }
+  #side { width: 400px; max-width: 45vw; overflow-y: auto; background: #fafafa; border-right: 1px solid #ddd; padding: 14px; box-sizing: border-box; }
+  #map { flex: 1; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .sub { font-size: 12.5px; color: #555; margin-bottom: 10px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #666; margin: 14px 0 6px; }
+  #plans { display: flex; gap: 6px; margin: 8px 0; }
+  #plans button { flex: 1; text-align: left; line-height: 1.25; padding: 7px 9px; }
+  #plans button small { color: #555; font-weight: 400; }
+  #plans button.on { background: #1c7ed6; border-color: #1c7ed6; color: #fff; font-weight: 600; }
+  #plans button.on small { color: #e7f5ff; }
+  #blurb { font-size: 12.5px; color: #333; margin: 4px 0 6px; }
+  #notes { font-size: 12px; color: #444; margin: 6px 0 0; padding-left: 18px; line-height: 1.4; }
+  #notes li { margin-bottom: 3px; }
+  .stay, .day { border-left: 5px solid #999; background: #fff; border-radius: 4px; padding: 7px 9px; margin-bottom: 7px; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .stay:hover, .day:hover { background: #f1f5f9; }
+  .day.active { outline: 2px solid #222; }
+  .day .h { font-weight: 600; font-size: 13.5px; }
+  .day .x { font-size: 12.5px; color: #444; margin-top: 2px; }
+  .day .st { font-size: 12px; color: #1864ab; margin-top: 3px; min-height: 14px; }
+  .stay .h { font-weight: 600; font-size: 13px; }
+  .stay .x { font-size: 12px; color: #555; }
+  button { font: inherit; font-size: 12.5px; padding: 5px 10px; border: 1px solid #bbb; border-radius: 4px; background: #fff; cursor: pointer; }
+  button:hover { background: #eee; }
+  #plans button.on:hover { background: #1971c2; }
+  .note { font-size: 11.5px; color: #666; margin-top: 14px; line-height: 1.4; }
+  .pin { display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); color: #fff; font-size: 14px; }
+  .pin.base { font-size: 17px; }
+  .badge { background: #222; color: #fff; border-radius: 10px; font: 600 11px/18px system-ui, sans-serif; text-align: center; border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .legend { font-size: 12px; margin: 6px 0 2px; color: #444; }
+  .legend i { display: inline-block; width: 26px; border-top: 4px solid #444; vertical-align: middle; margin-right: 4px; }
+  .legend i.d { border-top-style: dashed; }
+  @media (max-width: 800px) { #app { flex-direction: column-reverse; } #side { width: auto; max-width: none; height: 45%; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="side">
+    <h1>Sizilien · 16.–27.05.2027</h1>
+    <div class="sub">2 Erwachsene, 2 Kinder (7 und 9) · Flug VL 1906 MUC → CTA, Rückflug 27.05. 11:50</div>
+
+    <div id="plans">
+      <button data-plan="a"><b>Plan A</b><br><small>Nordwest + Südost</small></button>
+      <button data-plan="b"><b>Plan B</b><br><small>Ost, kompakt &amp; ruhig</small></button>
+    </div>
+    <div id="blurb"></div>
+    <div id="total" class="sub"></div>
+    <ul id="notes"></ul>
+
+    <button id="reset" style="margin-top:10px">Gesamtübersicht</button>
+    <div class="legend"><i></i>Fahrtag &nbsp; <i class="d"></i>Ausflug / Aktivität</div>
+
+    <h2>Unterkünfte</h2>
+    <div id="stays"></div>
+
+    <h2>Tag für Tag</h2>
+    <div id="days"></div>
+
+    <div class="note">
+      Fahrstrecken und -zeiten sind Schätzungen (OSRM) ohne Pausen und Verkehr. Die Marker sind Orientierungspunkte;
+      die genauen Unterkünfte stehen noch nicht fest. Ätna-Gipfel nur, wenn die Behörden den Zugang an dem Tag erlauben.
+    </div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const PLANS = {
+  a: {
+    blurb: 'Zingaro und San Vito im Westen, danach der Südosten. Landschaftlich sehr stark, aber mit zwei Transfertagen von über 5 Std. Fahrzeit.',
+    notes: [
+      'Zwei lange Fahrtage (18.05. und 22.05.), dazu eine zusätzliche Hotelnacht bei Catania vor dem Rückflug.',
+      'San Vito Lo Capo ist im Mai ein beliebtes Ziel, Zingaro und Scopello sind dann gut besucht.'
+    ],
+    col: { etna: '#d9480f', nw: '#1971c2', se: '#2b8a3e', out: '#862e9c' },
+    P: {
+      cta: { name: 'Flughafen Catania (CTA)', ll: [37.4794, 15.0639], ico: '✈️' },
+      nic: { name: 'Hotel in Nicolosi (Ätna-Südseite)', ll: [37.6147, 15.0263], ico: '🛏️', stay: '16.–18.05. · 2 Nächte', ph: 'etna' },
+      sap: { name: 'Rifugio Sapienza / Seilbahn', ll: [37.6999, 15.0002], ico: '🚡' },
+      sum: { name: 'Gipfelkrater (ca. 3.300 m)', ll: [37.7510, 14.9934], ico: '🌋' },
+      cef: { name: 'Cefalù (Dom, Strand, Altstadt)', ll: [38.0398, 14.0236], ico: '⛪' },
+      sv:  { name: 'Ferienwohnung 1 · San Vito Lo Capo', ll: [38.1723, 12.7349], ico: '🛏️', stay: '18.–22.05. · 4 Nächte', ph: 'nw' },
+      zin: { name: 'Riserva dello Zingaro (Tonnarella dell’Uzzo)', ll: [38.1182, 12.7887], ico: '🥾' },
+      sco: { name: 'Scopello (alte Tonnara)', ll: [38.0717, 12.8213], ico: '🏖️' },
+      seg: { name: 'Segesta (Tempel & Theater)', ll: [37.9496, 12.8279], ico: '🏛️' },
+      eri: { name: 'Erice (optional)', ll: [38.0364, 12.5861], ico: '🏰' },
+      mar: { name: 'Ferienwohnung 2 · Marzamemi / Noto Marina', ll: [36.7418, 15.1177], ico: '🛏️', stay: '22.–26.05. · 4 Nächte', ph: 'se' },
+      cal: { name: 'Vendicari · Calamosche', ll: [36.8243, 15.1056], ico: '🥾' },
+      neo: { name: 'Syrakus · Neapolis (Griechisches Theater)', ll: [37.0757, 15.2761], ico: '🏛️' },
+      ort: { name: 'Ortigia (Dom, Fonte Aretusa, Markt)', ll: [37.0606, 15.2947], ico: '🏖️' },
+      not: { name: 'Noto (Barockstadt)', ll: [36.8911, 15.0699], ico: '⛪' },
+      lid: { name: 'Lido di Noto (Strand)', ll: [36.8550, 15.1131], ico: '🏖️' },
+      aci: { name: 'Hotel in Aci Castello / Aci Trezza', ll: [37.5541, 15.1494], ico: '🛏️', stay: '26.–27.05. · 1 Nacht', ph: 'out' }
+    },
+    days: [
+      { d: 'So 16.05.', t: 'Ankunft & Fahrt nach Nicolosi', ph: 'etna', kind: 'drive', route: ['cta', 'nic'],
+        x: 'Landung 11:00, Mietwagen übernehmen (ca. 12:30 startklar). Nachmittags ankommen, Wasser und Snacks für den Ätna besorgen.' },
+      { d: 'Mo 17.05.', t: 'Ätna mit Guide', ph: 'etna', kind: 'trip', route: ['nic', 'sap'], walk: ['sap', 'sum'],
+        x: 'Seilbahn und 4×4 bis ca. 2.850 m, dann ca. 2 Std. zum Kraterrand (ca. 3.300 m, nur wenn erlaubt). Insgesamt ca. 5–6 Std. Ersatztermin: 18.05. vormittags.' },
+      { d: 'Di 18.05.', t: 'Nicolosi → Cefalù → San Vito Lo Capo', ph: 'nw', kind: 'drive', route: ['nic', 'cef', 'sv'],
+        x: 'Mittagsstopp in Cefalù (Dom, Strand), abends Ankunft in San Vito.' },
+      { d: 'Mi 19.05.', t: 'Riserva dello Zingaro', ph: 'nw', kind: 'trip', route: ['sv', 'zin'],
+        x: 'Küstenweg mit Badebuchten, Picknick und Baden. Die Länge der Wanderung bestimmt ihr selbst.' },
+      { d: 'Do 20.05.', t: 'Scopello & Segesta', ph: 'nw', kind: 'trip', route: ['sv', 'sco', 'seg', 'sv'],
+        x: 'Vormittags Scopello (Tonnara, Felsnadeln, Baden), nachmittags Segesta (griechischer Tempel und Theater).' },
+      { d: 'Fr 21.05.', t: 'Strandtag, Angeln, optional Erice', ph: 'nw', kind: 'trip', route: ['sv', 'eri'],
+        x: 'Sandstrand von San Vito, Angeln an der Mole oder mit Pescaturismo. Optional Erice und die Salinen bei Trapani.' },
+      { d: 'Sa 22.05.', t: 'Transfer in den Südosten', ph: 'se', kind: 'drive', route: ['sv', 'mar'],
+        x: 'Lange Fahrt, Mittagspause einplanen. Abends Marzamemi (Fischerdorf, Piazza, Granita).' },
+      { d: 'So 23.05.', t: 'Vendicari', ph: 'se', kind: 'trip', route: ['mar', 'cal'],
+        x: 'Kurzer Fußweg zum Strand Calamosche, Küstenwanderung mit Salzseen, Vogelbeobachtung, Baden.' },
+      { d: 'Mo 24.05.', t: 'Syrakus & Ortigia', ph: 'se', kind: 'trip', route: ['mar', 'neo', 'ort'],
+        x: 'Neapolis-Park (Griechisches Theater, Ohr des Dionysios), danach Ortigia. Außerhalb der Verkehrszone (ZTL) parken.' },
+      { d: 'Di 25.05.', t: 'Noto & Lido di Noto', ph: 'se', kind: 'trip', route: ['mar', 'not', 'lid'],
+        x: 'Vormittags Barockstadt Noto, nachmittags Strand. Alternativ Pescaturismo-Bootstour ab Marzamemi.' },
+      { d: 'Mi 26.05.', t: 'Marzamemi → Aci Castello', ph: 'out', kind: 'drive', route: ['mar', 'aci'],
+        x: 'Vormittags Strand, dann Fahrt nach Aci Castello (Normannenburg, Zyklopenfelsen), Fischrestaurant.' },
+      { d: 'Do 27.05.', t: 'Rückflug', ph: 'out', kind: 'drive', route: ['aci', 'cta'],
+        x: 'Gegen 08:00 los, Mietwagen bis ca. 08:45 zurückgeben, 09:30 Check-in, Abflug 11:50.' }
+    ]
+  },
+
+  b: {
+    blurb: 'Nur Ostsizilien, höchstens ca. 2 Std. pro Fahrt. Bewusst ohne Taormina und ohne Noto als Basis, weil dort in den Pfingstferien am meisten los ist.',
+    notes: [
+      'Pfingstferien 2027: Bayern 18.–28.05., Baden-Württemberg 18.–29.05. Deutsche Familien reisen also ab 18.05. an.',
+      'Infiorata di Noto (Blumenteppiche): 14.–18.05.2027. Noto-Stadt um den 18.05. meiden, Noto erst am 20.05. besuchen.',
+      'Basen sind kleine Fischerorte abseits der großen Touristenziele. Das ist eine Einschätzung; Besucherzahlen im Mai 2027 lassen sich nicht vorhersagen.',
+      'Nachteil im Norden: Strände bei Santa Maria La Scala und Aci Trezza bestehen aus Lavastein, nur wenig Sand. Badeschuhe mitnehmen.'
+    ],
+    col: { etna: '#d9480f', p1: '#2b8a3e', p2: '#1971c2' },
+    P: {
+      cta: { name: 'Flughafen Catania (CTA)', ll: [37.4794, 15.0639], ico: '✈️' },
+      nic: { name: 'Hotel in Nicolosi (Ätna-Südseite)', ll: [37.6147, 15.0263], ico: '🛏️', stay: '16.–18.05. · 2 Nächte', ph: 'etna' },
+      sap: { name: 'Rifugio Sapienza / Seilbahn', ll: [37.6999, 15.0002], ico: '🚡' },
+      sum: { name: 'Gipfelkrater (ca. 3.300 m)', ll: [37.7510, 14.9934], ico: '🌋' },
+      neo: { name: 'Syrakus · Neapolis-Park / Ortigia (Zwischenstopp)', ll: [37.0757, 15.2761], ico: '🏛️' },
+      pp:  { name: 'Ferienwohnung 1 · Portopalo di Capo Passero (Südspitze)', ll: [36.6834, 15.1341], ico: '🛏️', stay: '18.–22.05. · 4 Nächte', ph: 'p1' },
+      ven: { name: 'Vendicari (Naturreservat, Strände, Küstenpfad)', ll: [36.8043, 15.0928], ico: '🥾' },
+      mzm: { name: 'Marzamemi (Fischerdorf, Abendessen)', ll: [36.7418, 15.1177], ico: '🏖️' },
+      not: { name: 'Noto (Barockstadt, Via Nicolaci)', ll: [36.8911, 15.0699], ico: '⛪' },
+      isc: { name: 'Isola delle Correnti (südlichster Punkt Siziliens)', ll: [36.6454, 15.0775], ico: '🏖️' },
+      cat: { name: 'Catania (Fischmarkt, Dom, Via Etnea)', ll: [37.5024, 15.0872], ico: '⛪' },
+      sml: { name: 'Ferienwohnung 2 · Santa Maria La Scala (Riviera dei Ciclopi)', ll: [37.6171, 15.1724], ico: '🛏️', stay: '22.–27.05. · 5 Nächte', ph: 'p2' },
+      aci: { name: 'Acireale (Barock-Altstadt, Start des Küstenwegs)', ll: [37.6134, 15.1656], ico: '⛪' },
+      atr: { name: 'Aci Trezza (Zyklopen-Inseln, Fischerhafen)', ll: [37.5638, 15.1614], ico: '🏖️' },
+      acs: { name: 'Aci Castello (Normannenburg)', ll: [37.5541, 15.1494], ico: '🏰' },
+      alc: { name: 'Alcantara-Schlucht', ll: [37.8796, 15.1741], ico: '🥾' }
+    },
+    days: [
+      { d: 'So 16.05.', t: 'Ankunft & Fahrt nach Nicolosi', ph: 'etna', kind: 'drive', route: ['cta', 'nic'],
+        x: 'Landung 11:00, Mietwagen übernehmen (ca. 12:30 startklar). Nachmittags ankommen, Wasser und Snacks für den Ätna besorgen.' },
+      { d: 'Mo 17.05.', t: 'Ätna mit Guide', ph: 'etna', kind: 'trip', route: ['nic', 'sap'], walk: ['sap', 'sum'],
+        x: 'Seilbahn und 4×4 bis ca. 2.850 m, dann ca. 2 Std. zum Kraterrand (ca. 3.300 m, nur wenn erlaubt). Ersatztermin: 18.05. vormittags.' },
+      { d: 'Di 18.05.', t: 'Nicolosi → Syrakus → Portopalo', ph: 'p1', kind: 'drive', route: ['nic', 'neo', 'pp'],
+        x: 'Zwischenstopp am Neapolis-Park (Griechisches Theater), früh am Tag, dann weiter an die Südspitze.' },
+      { d: 'Mi 19.05.', t: 'Vendicari & Marzamemi', ph: 'p1', kind: 'trip', route: ['pp', 'ven', 'mzm'],
+        x: 'Früh ins Naturreservat: flache Strände, Küstenpfad, Vogelbeobachtung. Abends Marzamemi.' },
+      { d: 'Do 20.05.', t: 'Noto', ph: 'p1', kind: 'trip', route: ['pp', 'not'],
+        x: 'Vormittags Barockstadt Noto, nachdem die Infiorata vorbei ist. Nachmittags Strand.' },
+      { d: 'Fr 21.05.', t: 'Strand, Angeln, Bootstour', ph: 'p1', kind: 'trip', route: ['pp', 'isc'],
+        x: 'Südspitze mit Isola delle Correnti. Angeln am Hafen oder Pescaturismo-Bootstour mit Fischern (vorher anfragen).' },
+      { d: 'Sa 22.05.', t: 'Transfer Portopalo → Santa Maria La Scala', ph: 'p2', kind: 'drive', route: ['pp', 'cat', 'sml'],
+        x: 'Mittagspause in Catania (Fischmarkt vormittags, Dom). Danach Fischerdorf an der Riviera dei Ciclopi.' },
+      { d: 'So 23.05.', t: 'La Timpa & Santa Maria La Scala', ph: 'p2', kind: 'trip', route: ['sml', 'aci'],
+        x: 'Leichter Rundweg Acireale – Santa Maria la Scala (ca. 5 km), Fischerhafen, Lavastein-Strand, Baden.' },
+      { d: 'Mo 24.05.', t: 'Aci Trezza & Aci Castello', ph: 'p2', kind: 'trip', route: ['sml', 'atr', 'acs'],
+        x: 'Zyklopen-Inseln, Normannenburg, Fischerhafen. Bootstour oder Schnorcheln, Angeln am Hafen.' },
+      { d: 'Di 25.05.', t: 'Alcantara-Schlucht', ph: 'p2', kind: 'trip', route: ['sml', 'alc'],
+        x: 'Ca. 3 km durch die Schlucht mit Wasserschuhen. Früh losfahren, bevor die Reisebusse kommen.' },
+      { d: 'Mi 26.05.', t: 'Catania oder Strandtag', ph: 'p2', kind: 'trip', route: ['sml', 'cat'],
+        x: 'Fischmarkt, Dom und Via Etnea, oder Reservetag am Meer.' },
+      { d: 'Do 27.05.', t: 'Rückflug', ph: 'p2', kind: 'drive', route: ['sml', 'cta'],
+        x: 'Nur ca. 33 Min. zum Flughafen. Gegen 08:00 los reicht, Check-in 09:30, Abflug 11:50.' }
+    ]
+  }
+};
+
+const map = L.map('map', { zoomControl: true });
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18, attribution: '© OpenStreetMap-Mitwirkende'
+}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+
+let plan, P, days, groups, markers, selected = null, token = 0;
+
+const hm = s => {
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return `${h ? h + ' Std. ' : ''}${m} Min.`;
+};
+const fmt = (km, s) => `ca. ${Math.round(km)} km · ${hm(s)}`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function pin(p, big) {
+  const size = big ? 36 : 28;
+  const color = p.ph ? plan.col[p.ph] : '#495057';
+  return L.divIcon({
+    className: '',
+    html: `<div class="pin ${big ? 'base' : ''}" style="width:${size}px;height:${size}px;background:${color}">${p.ico}</div>`,
+    iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2]
+  });
+}
+
+function fitAll() {
+  map.fitBounds(L.latLngBounds(Object.values(P).map(p => p.ll)).pad(0.08));
+}
+
+function select(i) {
+  selected = i;
+  groups.forEach((g, k) => {
+    g.eachLayer(l => { if (l.setStyle) l.setStyle({ opacity: i !== null && k !== i ? 0.18 : (l.options._base || 0.9) }); });
+    days[k].el.classList.toggle('active', k === i);
+  });
+  if (i !== null) {
+    const b = groups[i].getBounds();
+    if (b.isValid()) map.fitBounds(b.pad(0.25));
+  } else {
+    fitAll();
+  }
+}
+
+async function route(ids) {
+  const key = 'sicily-route:' + ids.map(id => P[id].ll.join(',')).join('>');
+  const cached = localStorage.getItem(key);
+  if (cached) return JSON.parse(cached);
+  const coords = ids.map(id => P[id].ll[1] + ',' + P[id].ll[0]).join(';');
+  const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`);
+  if (!r.ok) throw new Error('OSRM ' + r.status);
+  const j = await r.json();
+  if (j.code !== 'Ok') throw new Error(j.code);
+  const out = { pts: j.routes[0].geometry.coordinates.map(c => [c[1], c[0]]), km: j.routes[0].distance / 1000, s: j.routes[0].duration };
+  localStorage.setItem(key, JSON.stringify(out));
+  return out;
+}
+
+function addBadge(g, pts, n) {
+  const mid = pts[Math.floor(pts.length / 2)];
+  L.marker(mid, {
+    icon: L.divIcon({ className: '', html: `<div class="badge" style="width:20px;height:18px">${n}</div>`, iconSize: [20, 18], iconAnchor: [10, 9] }),
+    interactive: false
+  }).addTo(g);
+}
+
+async function loadRoutes(t) {
+  let totalKm = 0, transferS = 0, longest = 0, failed = 0;
+  for (let i = 0; i < days.length; i++) {
+    if (t !== token) return;
+    const day = days[i], g = groups[i];
+    const dashed = day.kind === 'trip';
+    let pts, info;
+    try {
+      const r = await route(day.route);
+      if (t !== token) return;
+      pts = r.pts; totalKm += r.km;
+      if (day.kind === 'drive') { transferS += r.s; longest = Math.max(longest, r.s); }
+      info = fmt(r.km, r.s) + ' Fahrt';
+    } catch (e) {
+      failed++;
+      pts = day.route.map(id => P[id].ll);
+      info = 'Luftlinie (Routing nicht erreichbar)';
+    }
+    L.polyline(pts, { color: plan.col[day.ph], weight: dashed ? 4 : 6, opacity: 0.9, _base: 0.9, dashArray: dashed ? '9 9' : null }).addTo(g);
+    if (day.walk) {
+      L.polyline(day.walk.map(id => P[id].ll), { color: '#c92a2a', weight: 3, opacity: 0.9, _base: 0.9, dashArray: '2 7' }).addTo(g);
+      info += ' · dann Seilbahn, 4×4 und zu Fuß';
+    }
+    addBadge(g, pts, i + 1);
+    day.el.querySelector('.st').textContent = info;
+    if (selected === i) select(i);
+    await sleep(150);
+  }
+  if (t !== token) return;
+  document.getElementById('total').innerHTML = failed ? '' :
+    `<b>Fahrzeit der Transfertage: ca. ${hm(transferS)}</b> · längster Fahrtag: ${hm(longest)} · alle Fahrten zusammen ca. ${Math.round(totalKm)} km`;
+}
+
+function showPlan(key) {
+  plan = PLANS[key]; P = plan.P; days = plan.days;
+  token++; selected = null; layer.clearLayers(); groups = []; markers = {};
+  history.replaceState(null, '', '#' + key);
+  document.querySelectorAll('#plans button').forEach(b => b.classList.toggle('on', b.dataset.plan === key));
+  document.getElementById('blurb').textContent = plan.blurb;
+  document.getElementById('total').textContent = 'Routen werden berechnet …';
+  document.getElementById('notes').innerHTML = plan.notes.map(n => `<li>${n}</li>`).join('');
+
+  for (const [id, p] of Object.entries(P)) {
+    const big = !!p.stay;
+    const m = L.marker(p.ll, { icon: pin(p, big), zIndexOffset: big ? 500 : 0 }).addTo(layer);
+    m.bindPopup(`<b>${p.name}</b>${p.stay ? '<br>' + p.stay : ''}`);
+    markers[id] = m;
+  }
+
+  const stayBox = document.getElementById('stays');
+  stayBox.innerHTML = '';
+  for (const [id, p] of Object.entries(P)) {
+    if (!p.stay) continue;
+    const el = document.createElement('div');
+    el.className = 'stay';
+    el.style.borderLeftColor = plan.col[p.ph];
+    el.innerHTML = `<div class="h">${p.ico} ${p.name}</div><div class="x">${p.stay}</div>`;
+    el.onclick = () => { map.setView(p.ll, 11); markers[id].openPopup(); };
+    stayBox.appendChild(el);
+  }
+
+  const dayBox = document.getElementById('days');
+  dayBox.innerHTML = '';
+  days.forEach((day, i) => {
+    const el = document.createElement('div');
+    el.className = 'day';
+    el.style.borderLeftColor = plan.col[day.ph];
+    el.innerHTML = `<div class="h">${i + 1}. ${day.d} · ${day.t}</div><div class="x">${day.x}</div><div class="st"></div>`;
+    el.onclick = () => select(selected === i ? null : i);
+    dayBox.appendChild(el);
+    day.el = el;
+    groups[i] = L.featureGroup().addTo(layer);
+  });
+
+  fitAll();
+  loadRoutes(token);
+}
+
+document.getElementById('reset').onclick = () => select(null);
+document.querySelectorAll('#plans button').forEach(b => b.onclick = () => showPlan(b.dataset.plan));
+showPlan(location.hash === '#a' ? 'a' : 'b');
+</script>
+</body>
+</html>
